@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhichParty — Local Elections, May 7th 2026</title>
+
+<!-- ═══════════════════════════════════════════════════════════
+     OPEN GRAPH TAGS — Facebook / WhatsApp / Twitter preview
+     ────────────────────────────────────────────────────────
+     Once hosted on GitHub Pages, update siteUrl in CONFIG below.
+     Also upload preview.png (1200×630px) alongside this file.
+     Test your preview at: https://developers.facebook.com/tools/debug/
+     ═══════════════════════════════════════════════════════════ -->
+<meta property="og:type"        content="website">
+<meta property="og:title"       content="WhichParty — Which party should you vote for? 🗳️">
+<meta property="og:description" content="3-minute quiz. Tell us your dealbreakers, rank your priorities, and get a personalised voting recommendation for the May 7th local elections.">
+<meta property="og:image"       content="https://YOURUSERNAME.github.io/YOURREPO/preview.png">
+<meta property="og:url"         content="https://YOURUSERNAME.github.io/YOURREPO/">
+<meta property="og:site_name"   content="WhichParty">
+<meta name="twitter:card"       content="summary_large_image">
+<meta name="twitter:title"      content="WhichParty — Find your local election match 🗳️">
+<meta name="twitter:description" content="Dealbreakers first. Then priorities. 3 minutes to your voting recommendation for May 7th.">
+<meta name="twitter:image"      content="https://YOURUSERNAME.github.io/YOURREPO/preview.png">
+
+<!-- ═══════════════════════════════════════════════════════════
+     DATA COLLECTION — Google Sheets setup (free)
+     ────────────────────────────────────────────────────────
+     1. Create a new Google Sheet
+     2. Extensions → Apps Script → paste this code:
+
+        function doPost(e) {
+          try {
+            var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+            var d = JSON.parse(e.postData.contents);
+            sheet.appendRow([
+              d.timestamp, d.region, d.town,
+              d.dealbreakers, d.priorities, d.winner,
+              d.scores.Labour, d.scores.Conservative,
+              d.scores.LibDem, d.scores.Reform, d.scores.Green,
+              d.expandedUsed
+            ]);
+            return ContentService
+              .createTextOutput(JSON.stringify({status:'ok'}))
+              .setMimeType(ContentService.MimeType.JSON);
+          } catch(err) {
+            return ContentService.createTextOutput('error: '+err);
+          }
+        }
+        function doGet(e) { return ContentService.createTextOutput('WhichParty endpoint active'); }
+
+     3. Click Deploy → New deployment → Web app
+        → Execute as: Me
+        → Who has access: Anyone
+        → Deploy → copy the URL
+     4. Paste the URL as dataEndpoint below
+     5. Add column headers to row 1 of your sheet:
+        Timestamp | Region | Town | Dealbreakers | Priorities |
+        Winner | Labour | Conservative | LibDems | Reform | Green | DetailUsed
+     ═══════════════════════════════════════════════════════════ -->
+
+<style>
+:root{--bg:#07132B;--surface:#0F2040;--surface2:#162D58;--cream:#EDE3CB;--cream-dim:#A89E87;--gold:#C4882A;--red:#B81C2E;--muted:#6A88A8;--border:rgba(255,255,255,0.07);--labour:#E4003B;--conservative:#0087DC;--libdem:#FAA61A;--reform:#12B6CF;--green:#00A550;}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{background:var(--bg);color:var(--cream);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;min-height:100vh;overflow-x:hidden;line-height:1.55;}
+
+.progress-wrap{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(7,19,43,0.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:12px 24px;}
+.progress-inner{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:16px;}
+.progress-label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap;}
+.progress-track{flex:1;height:3px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--gold),#E8B050);border-radius:2px;transition:width .5s cubic-bezier(.4,0,.2,1);}
+.step-dots{display:flex;gap:8px;}
+.step-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,0.15);transition:all .3s;}
+.step-dot.active{background:var(--gold);transform:scale(1.2);}
+.step-dot.done{background:rgba(200,149,46,0.5);}
+
+.screen{display:none;min-height:100vh;padding:80px 24px 60px;}
+.screen.active{display:flex;flex-direction:column;align-items:center;}
+.screen-inner{max-width:680px;width:100%;}
+
+/* LANDING */
+#s-landing{background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(196,136,42,0.18),transparent),var(--bg);justify-content:center;text-align:center;}
+.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:20px;display:flex;align-items:center;justify-content:center;gap:10px;}
+.eyebrow::before,.eyebrow::after{content:'';width:40px;height:1px;background:var(--gold);opacity:.5;}
+.hero-title{font-family:Georgia,'Times New Roman',serif;font-size:clamp(3rem,8vw,5.5rem);font-weight:900;line-height:1;letter-spacing:-.02em;margin-bottom:16px;}
+.hero-title span{font-style:italic;color:var(--gold);}
+.hero-sub{font-size:1.05rem;color:var(--cream-dim);max-width:480px;margin:0 auto 40px;}
+.how-it-works{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:44px;}
+.hiw-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;text-align:left;}
+.hiw-num{font-family:Georgia,'Times New Roman',serif;font-size:1.8rem;font-weight:900;color:var(--gold);opacity:.45;line-height:1;margin-bottom:8px;}
+.hiw-card h4{font-size:.82rem;font-weight:600;margin-bottom:5px;}.hiw-card p{font-size:.75rem;color:var(--cream-dim);line-height:1.35;}
+.disclaimer-note{font-size:.75rem;color:var(--muted);margin-top:20px;max-width:480px;margin-left:auto;margin-right:auto;}
+.uk-flag-strip{width:100%;height:3px;background:linear-gradient(90deg,var(--red) 0%,var(--red) 33%,#fff 33%,#fff 66%,#0041A0 66%);margin-bottom:32px;border-radius:2px;opacity:.4;}
+
+/* TOWN SELECTOR */
+.town-search-wrap{position:relative;margin-bottom:16px;}
+.town-search{width:100%;padding:14px 16px;background:var(--surface);border:1px solid rgba(255,255,255,0.15);border-radius:10px;color:var(--cream);font-size:1rem;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;outline:none;transition:border-color .2s;}
+.town-search::placeholder{color:var(--muted);}
+.town-search:focus{border-color:var(--gold);}
+.town-list{max-height:380px;overflow-y:auto;border-radius:10px;border:1px solid var(--border);}
+.town-group{margin-bottom:0;}
+.town-group-header{padding:8px 16px;font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);background:rgba(196,136,42,0.07);border-bottom:1px solid var(--border);position:sticky;top:0;}
+.town-item{padding:12px 16px;cursor:pointer;font-size:.88rem;border-bottom:1px solid var(--border);transition:background .15s;display:flex;align-items:center;justify-content:space-between;}
+.town-item:last-child{border-bottom:none;}
+.town-item:hover{background:var(--surface2);}
+.town-item.selected{background:rgba(196,136,42,0.12);color:var(--gold);}
+.town-item .tick{display:none;color:var(--gold);}
+.town-item.selected .tick{display:block;}
+.selected-town-display{background:rgba(196,136,42,0.1);border:1px solid rgba(196,136,42,0.3);border-radius:10px;padding:14px 18px;margin-bottom:20px;font-size:.9rem;display:none;align-items:center;justify-content:space-between;}
+.selected-town-display.visible{display:flex;}
+.selected-town-name{font-weight:600;color:var(--cream);}
+.selected-town-region{font-size:.78rem;color:var(--muted);}
+.clear-town{font-size:.75rem;color:var(--muted);cursor:pointer;text-decoration:underline;}
+.clear-town:hover{color:var(--cream);}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 32px;border-radius:8px;font-size:.95rem;font-weight:600;cursor:pointer;border:none;transition:all .2s;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+.btn-primary{background:var(--gold);color:#07132B;}.btn-primary:hover{background:#D49A38;transform:translateY(-1px);}.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.btn-ghost{background:transparent;color:var(--cream-dim);border:1px solid var(--border);}.btn-ghost:hover{border-color:var(--cream-dim);color:var(--cream);}
+
+/* STEP HEADERS */
+.step-tag{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:10px;display:block;}
+.step-title{font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.6rem,4vw,2.2rem);font-weight:700;margin-bottom:8px;line-height:1.2;}
+.step-desc{color:var(--cream-dim);font-size:.92rem;margin-bottom:28px;line-height:1.5;}
+
+/* HYGIENE */
+.hygiene-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:12px;}
+.hygiene-q{font-size:.92rem;font-weight:500;margin-bottom:14px;line-height:1.5;}
+.hygiene-opts{display:flex;gap:8px;flex-wrap:wrap;}
+.hygiene-opt{flex:1;min-width:100px;padding:9px 12px;border-radius:7px;border:1px solid var(--border);cursor:pointer;font-size:.8rem;font-weight:500;text-align:center;transition:all .18s;background:transparent;color:var(--cream-dim);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+.hygiene-opt:hover{border-color:var(--cream-dim);color:var(--cream);}
+.hygiene-opt.sel-deal{background:rgba(184,28,46,0.2);border-color:var(--red);color:#FF6B7A;}
+.hygiene-opt.sel-fine{background:rgba(0,165,80,0.15);border-color:var(--green);color:#4CDF99;}
+.hygiene-opt.sel-neut{background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.25);color:var(--cream);}
+
+/* PRIORITY */
+.priority-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:28px;}
+.priority-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;cursor:pointer;transition:all .2s;position:relative;user-select:none;}
+.priority-card:hover{border-color:rgba(255,255,255,0.2);background:var(--surface2);}
+.priority-card.ranked{border-color:var(--gold);background:rgba(196,136,42,0.08);}
+.priority-icon{font-size:1.4rem;margin-bottom:10px;display:block;}.priority-name{font-size:.88rem;font-weight:600;margin-bottom:4px;}.priority-desc{font-size:.74rem;color:var(--cream-dim);line-height:1.35;}
+.rank-badge{position:absolute;top:12px;right:12px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#07132B;font-size:.78rem;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.rank-hint{font-size:.78rem;color:var(--muted);text-align:center;margin-bottom:20px;}
+.rank-counter{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:.8rem;color:var(--cream-dim);margin-bottom:20px;}
+.rank-counter span{color:var(--gold);font-weight:600;}
+
+/* PREFERENCES */
+.pref-section{margin-bottom:28px;padding-bottom:28px;border-bottom:1px solid var(--border);}
+.pref-section:last-child{border-bottom:none;}
+.pref-rank-tag{font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gold);margin-bottom:4px;}
+.pref-issue{font-size:.78rem;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.1em;}
+.pref-q{font-size:1rem;font-weight:600;margin-bottom:14px;line-height:1.4;}
+.pref-opts{display:flex;flex-direction:column;gap:8px;}
+.pref-opt{padding:13px 16px;border-radius:8px;border:1px solid var(--border);cursor:pointer;font-size:.87rem;line-height:1.4;transition:all .18s;color:var(--cream-dim);background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:left;}
+.pref-opt:hover{border-color:rgba(255,255,255,0.2);color:var(--cream);background:rgba(255,255,255,0.03);}
+.pref-opt.selected{background:rgba(196,136,42,0.12);border-color:var(--gold);color:var(--cream);}
+
+/* EXPANDED DETAIL */
+.expand-toggle{display:flex;align-items:center;gap:8px;margin-top:16px;padding:9px 16px;background:rgba(196,136,42,0.06);border:1px dashed rgba(196,136,42,0.3);border-radius:8px;cursor:pointer;font-size:.78rem;color:var(--gold);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-weight:500;transition:all .2s;width:100%;}
+.expand-toggle:hover{background:rgba(196,136,42,0.12);border-color:rgba(196,136,42,0.55);}
+.exp-arrow{transition:transform .25s;font-size:.65rem;flex-shrink:0;}
+.expand-toggle.open .exp-arrow{transform:rotate(90deg);}
+.exp-count{margin-left:auto;font-size:.7rem;background:rgba(196,136,42,0.2);padding:2px 8px;border-radius:10px;}
+.expanded-block{display:none;margin-top:12px;padding:20px;background:rgba(10,30,60,0.6);border:1px solid rgba(196,136,42,0.18);border-radius:10px;}
+.expanded-block.visible{display:block;}
+.exp-block-label{font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:6px;opacity:.8;}
+.exp-note{font-size:.74rem;color:var(--muted);margin-bottom:18px;font-style:italic;}
+.exp-q-wrap{margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid rgba(255,255,255,0.05);}
+.exp-q-wrap:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none;}
+.exp-q-num{font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px;}
+.exp-q{font-size:.87rem;font-weight:600;margin-bottom:10px;line-height:1.4;color:var(--cream);}
+.exp-opts{display:flex;flex-direction:column;gap:6px;}
+.exp-opt{padding:10px 14px;border-radius:7px;border:1px solid rgba(255,255,255,0.06);cursor:pointer;font-size:.81rem;line-height:1.35;transition:all .18s;color:var(--cream-dim);background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:left;}
+.exp-opt:hover{border-color:rgba(255,255,255,0.15);color:var(--cream);}
+.exp-opt.selected{background:rgba(196,136,42,0.1);border-color:rgba(196,136,42,0.4);color:var(--cream);}
+
+/* NAV */
+.nav-row{display:flex;justify-content:space-between;align-items:center;margin-top:36px;}
+
+/* RESULT */
+#s-result{background:radial-gradient(ellipse 70% 40% at 50% 0,rgba(196,136,42,0.1),transparent),var(--bg);}
+.result-winner{border-radius:16px;padding:28px;margin-bottom:28px;position:relative;}
+.winner-eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,0.5);margin-bottom:12px;}
+.winner-party{font-family:Georgia,'Times New Roman',serif;font-size:2.2rem;font-weight:900;line-height:1;margin-bottom:8px;}
+.winner-desc{font-size:.87rem;line-height:1.5;opacity:.85;max-width:480px;}
+.winner-badge{position:absolute;top:20px;right:20px;background:rgba(255,255,255,0.12);border-radius:30px;padding:6px 14px;font-size:.74rem;font-weight:600;}
+.all-scores{margin-bottom:28px;}
+.score-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+.score-party{width:110px;font-size:.84rem;font-weight:500;flex-shrink:0;}
+.score-track{flex:1;height:8px;background:rgba(255,255,255,0.07);border-radius:4px;overflow:hidden;}
+.score-bar{height:100%;border-radius:4px;transition:width 1s cubic-bezier(.4,0,.2,1);}
+.score-pct{width:36px;text-align:right;font-size:.8rem;color:var(--cream-dim);}
+.result-note{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;font-size:.77rem;color:var(--cream-dim);line-height:1.5;margin-bottom:24px;}
+.result-note a{color:var(--gold);text-decoration:none;}.result-note a:hover{text-decoration:underline;}
+.detail-used-note{background:rgba(196,136,42,0.08);border:1px solid rgba(196,136,42,0.22);border-radius:8px;padding:12px 16px;font-size:.77rem;color:var(--gold);margin-bottom:20px;display:none;}
+.no-match-msg{background:rgba(184,28,46,0.12);border:1px solid rgba(184,28,46,0.3);border-radius:10px;padding:16px;font-size:.84rem;margin-bottom:20px;color:#FF9AA5;display:none;}
+.party-detail-list{margin-bottom:32px;}
+.party-detail{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:8px;display:flex;align-items:flex-start;gap:12px;}
+.party-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px;}
+.party-detail-name{font-size:.84rem;font-weight:600;margin-bottom:3px;}
+.party-detail-desc{font-size:.77rem;color:var(--cream-dim);line-height:1.4;}
+.restart-row{display:flex;justify-content:center;}
+.share-row{display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap;}
+.share-btn{flex:1;min-width:120px;padding:11px 16px;border-radius:8px;font-size:.82rem;font-weight:600;cursor:pointer;border:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;transition:all .2s;}
+.share-fb{background:#1877F2;color:#fff;}.share-fb:hover{background:#1464CC;}
+.share-wa{background:#25D366;color:#fff;}.share-wa:hover{background:#1DB954;}
+.share-copy{background:var(--surface);color:var(--cream-dim);border:1px solid var(--border);}.share-copy:hover{border-color:var(--cream-dim);color:var(--cream);}
+
+@media(max-width:560px){
+  .how-it-works{grid-template-columns:repeat(2,1fr);}
+  .priority-grid{grid-template-columns:1fr;}
+  .hygiene-opts{flex-direction:column;}
+  .winner-badge{display:none;}
+}
+@media(max-width:380px){
+  .how-it-works{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+
+<!-- PROGRESS BAR -->
+<div class="progress-wrap" id="progress-wrap" style="display:none">
+  <div class="progress-inner">
+    <span class="progress-label" id="prog-label"></span>
+    <div class="progress-track"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+    <div class="step-dots">
+      <div class="step-dot" id="dot-1"></div>
+      <div class="step-dot" id="dot-2"></div>
+      <div class="step-dot" id="dot-3"></div>
+      <div class="step-dot" id="dot-4"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 0: LANDING ═══════════════════════════════════════ -->
+<div class="screen active" id="s-landing">
+  <div class="screen-inner">
+    <div class="eyebrow">UK Local Elections · 7 May 2026</div>
+    <h1 class="hero-title">Which<span>Party</span></h1>
+    <p class="hero-sub">Find out which party best represents your values for your local elections. 3 minutes. Anonymous.</p>
+    <div class="uk-flag-strip"></div>
+    <div class="how-it-works">
+      <div class="hiw-card"><div class="hiw-num">01</div><h4>Your area</h4><p>Select your council area so we can tailor the tool.</p></div>
+      <div class="hiw-card"><div class="hiw-num">02</div><h4>Dealbreakers</h4><p>Rule out parties that hold positions you simply can't accept.</p></div>
+      <div class="hiw-card"><div class="hiw-num">03</div><h4>Priorities</h4><p>Rank the issues that matter most to you.</p></div>
+      <div class="hiw-card"><div class="hiw-num">04</div><h4>Your match</h4><p>Get a personalised recommendation. Expand any topic for manifesto-level detail.</p></div>
+    </div>
+    <button class="btn btn-primary" onclick="goToStep(1)">Get started →</button>
+    <p class="disclaimer-note">Based on national and local party stances for 2026. Check your local candidates at <strong>whocanivotefor.co.uk</strong></p>
+  </div>
+</div>
+
+<!-- ══ SCREEN 1: TOWN SELECTOR ════════════════════════════════ -->
+<div class="screen" id="s-town">
+  <div class="screen-inner">
+    <span class="step-tag">Step 1 of 4 — Your area</span>
+    <h2 class="step-title">Where are you voting?</h2>
+    <p class="step-desc">Select your council area from those holding elections on 7 May. This helps give you relevant context — and tells us where opinions are strongest.</p>
+    <div class="selected-town-display" id="selected-display">
+      <div>
+        <div class="selected-town-name" id="selected-name"></div>
+        <div class="selected-town-region" id="selected-region"></div>
+      </div>
+      <span class="clear-town" onclick="clearTown()">Change ×</span>
+    </div>
+    <div class="town-search-wrap">
+      <input class="town-search" id="town-search" type="text" placeholder="🔍  Search for your town or council area..." oninput="filterTowns(this.value)" autocomplete="off">
+    </div>
+    <div class="town-list" id="town-list"></div>
+    <div class="nav-row">
+      <button class="btn btn-ghost" onclick="goToStep(0)">← Back</button>
+      <button class="btn btn-primary" id="town-next" onclick="goToStep(2)" disabled>Continue →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 2: HYGIENE ══════════════════════════════════════ -->
+<div class="screen" id="s-hygiene">
+  <div class="screen-inner">
+    <span class="step-tag">Step 2 of 4 — Dealbreakers</span>
+    <h2 class="step-title">What can't you accept?</h2>
+    <p class="step-desc">These are real stances held by different parties at council level. Mark any as a dealbreaker and we'll penalise those parties heavily in your result.</p>
+    <div id="hygiene-list"></div>
+    <div class="nav-row">
+      <button class="btn btn-ghost" onclick="goToStep(1)">← Back</button>
+      <button class="btn btn-primary" id="hygiene-next" onclick="goToStep(3)" disabled>Continue →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 3: PRIORITIES ══════════════════════════════════ -->
+<div class="screen" id="s-priorities">
+  <div class="screen-inner">
+    <span class="step-tag">Step 3 of 4 — Your priorities</span>
+    <h2 class="step-title">What matters most to you?</h2>
+    <p class="step-desc">Click each issue in order of importance — most important first. Your ordering weights your final result.</p>
+    <div class="rank-counter">Ranked: <span id="ranked-count">0</span> of 6</div>
+    <p class="rank-hint">Tap to rank (1 = most important). Tap again to remove.</p>
+    <div class="priority-grid" id="priority-grid"></div>
+    <div class="nav-row">
+      <button class="btn btn-ghost" onclick="goToStep(2)">← Back</button>
+      <button class="btn btn-primary" id="priority-next" onclick="goToStep(4)" disabled>Continue →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 4: PREFERENCES ════════════════════════════════ -->
+<div class="screen" id="s-prefs">
+  <div class="screen-inner">
+    <span class="step-tag">Step 4 of 4 — Your preferences</span>
+    <h2 class="step-title">Pick your position</h2>
+    <p class="step-desc">Answer the main question per issue. Expand any topic for deeper questions drawn from real 2026 local party manifestos — these are optional but improve your result.</p>
+    <div id="prefs-list"></div>
+    <div class="nav-row">
+      <button class="btn btn-ghost" onclick="goToStep(3)">← Back</button>
+      <button class="btn btn-primary" id="prefs-next" onclick="calcAndShow()" disabled>See my result →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SCREEN 5: RESULT ══════════════════════════════════════ -->
+<div class="screen" id="s-result">
+  <div class="screen-inner">
+    <span class="step-tag">Your WhichParty Result</span>
+    <h2 class="step-title">Your best match</h2>
+    <div class="no-match-msg" id="no-match-msg">⚠️ Your dealbreakers ruled out most parties. The recommendation below is the least objectionable based on your remaining preferences.</div>
+    <div class="detail-used-note" id="detail-used-note">✦ Your expanded manifesto answers have been included at 40% weight for a more precise result.</div>
+    <div class="result-winner" id="winner-card">
+      <div class="winner-eyebrow">Best match for your priorities</div>
+      <div class="winner-party" id="winner-name"></div>
+      <div class="winner-desc" id="winner-desc"></div>
+      <div class="winner-badge">🏆 Top match</div>
+    </div>
+    <div class="share-row">
+      <button class="share-btn share-fb" onclick="shareFB()">Share on Facebook</button>
+      <button class="share-btn share-wa" onclick="shareWA()">Share on WhatsApp</button>
+      <button class="share-btn share-copy" onclick="copyLink()">Copy link</button>
+    </div>
+    <h3 style="font-size:.93rem;font-weight:600;margin-bottom:14px;color:var(--cream-dim)">All parties scored</h3>
+    <div class="all-scores" id="score-bars"></div>
+    <div class="result-note">⚠️ <strong>Important:</strong> This is a guide based on party policies on local government issues. Local candidates in your ward may differ. Check who's standing at <a href="https://whocanivotefor.co.uk" target="_blank">whocanivotefor.co.uk</a> · Polls open Thursday 7 May, 7am–10pm · <strong>Bring photo ID.</strong></div>
+    <h3 style="font-size:.93rem;font-weight:600;margin-bottom:14px;color:var(--cream-dim)">Party summaries</h3>
+    <div class="party-detail-list" id="party-details"></div>
+    <div class="restart-row"><button class="btn btn-ghost" onclick="restart()">← Start again</button></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONFIGURATION — update these before going live
+// ═══════════════════════════════════════════════════════════
+const CONFIG = {
+  // Paste your Google Apps Script Web App URL here to collect data
+  // Leave empty to disable data collection
+  dataEndpoint: '',
+
+  // Your GitHub Pages URL (used for share buttons)
+  siteUrl: 'https://whichparty.co.uk',
+  shareText: 'Find out which party to vote for on May 7th — takes 3 minutes 🗳️ whichparty.co.uk'
+};
+
+// ═══════════════════════════════════════════════════════════
+// COUNCIL AREAS — all holding elections 7 May 2026
+// ═══════════════════════════════════════════════════════════
+const AREAS = {
+  'London': [
+    'Barking & Dagenham','Barnet','Bexley','Brent','Bromley','Camden',
+    'City of London','Croydon','Ealing','Enfield','Greenwich','Hackney',
+    'Hammersmith & Fulham','Haringey','Harrow','Havering','Hillingdon',
+    'Hounslow','Islington','Kensington & Chelsea','Kingston upon Thames',
+    'Lambeth','Lewisham','Merton','Newham','Redbridge','Richmond upon Thames',
+    'Southwark','Sutton','Tower Hamlets','Waltham Forest','Wandsworth','Westminster'
+  ],
+  'Greater Manchester': [
+    'Bolton','Bury','Manchester','Oldham','Rochdale','Salford',
+    'Stockport','Tameside','Trafford','Wigan'
+  ],
+  'West Midlands': [
+    'Birmingham','Coventry','Dudley','Sandwell','Solihull','Walsall','Wolverhampton'
+  ],
+  'West Yorkshire': ['Bradford','Calderdale','Kirklees','Leeds','Wakefield'],
+  'South Yorkshire': ['Barnsley','Sheffield'],
+  'Merseyside': ['Halton','Knowsley','Sefton','St Helens','Warrington'],
+  'Tyne & Wear': ['Gateshead','Newcastle upon Tyne','North Tyneside','South Tyneside','Sunderland'],
+  'East of England': [
+    'Bedford','Braintree','Breckland','Cambridge','Central Bedfordshire',
+    'Chelmsford','Colchester','East Cambridgeshire','East Suffolk','Great Yarmouth',
+    'Hertsmere','Ipswich','Luton','Mid Suffolk','Norwich','North Norfolk',
+    'Peterborough','South Cambridgeshire','South Norfolk','Stevenage',
+    'Thurrock','Watford','West Suffolk'
+  ],
+  'East Midlands': [
+    'Amber Valley','Bassetlaw','Blaby','Bolsover','Broxtowe','Charnwood',
+    'Chesterfield','Derby','Erewash','Gedling','Harborough','Hinckley & Bosworth',
+    'Leicester','Lincoln','Mansfield','Melton','Newark & Sherwood',
+    'North East Lincolnshire','North Lincolnshire','North West Leicestershire',
+    'Nottingham','Oadby & Wigston','Rutland','South Derbyshire','South Holland',
+    'South Kesteven','South Leicestershire','West Lindsey'
+  ],
+  'South East': [
+    'Arun','Ashford','Basingstoke & Deane','Bracknell Forest','Brighton & Hove',
+    'Canterbury','Chichester','Dartford','Dover','Eastbourne','Eastleigh',
+    'East Hampshire','East Surrey (new council)','Elmbridge','Epsom & Ewell',
+    'Fareham','Folkestone & Hythe','Guildford','Hart','Hastings','Horsham',
+    'Isle of Wight','Lewes','Maidstone','Medway','Mid Sussex','Milton Keynes',
+    'Mole Valley','New Forest','Oxford','Reading','Reigate & Banstead',
+    'Rother','Runnymede','Rushmoor','Sevenoaks','Slough','Spelthorne',
+    'Surrey Heath','Swale','Tandridge','Thanet','Tonbridge & Malling',
+    'Tunbridge Wells','Waverley','Wealden','West Oxfordshire','West Surrey (new council)',
+    'Windsor & Maidenhead','Wokingham','Worthing'
+  ],
+  'South West': [
+    'Bath & North East Somerset','Bournemouth, Christchurch & Poole','Bristol',
+    'Cheltenham','Cotswold','Cornwall','Exeter','Forest of Dean',
+    'Gloucester','Mendip','Plymouth','Sedgemoor','Somerset West & Taunton',
+    'South Gloucestershire','Stroud','Swindon','Tewkesbury','Torbay',
+    'West of England','Wiltshire'
+  ],
+  'North West': [
+    'Allerdale','Barrow-in-Furness','Blackburn with Darwen','Blackpool',
+    'Carlisle','Cheshire East','Cheshire West & Chester','Chorley',
+    'Eden','Fylde','Hyndburn','Lancaster','Pendle','Preston',
+    'Ribble Valley','Rossendale','South Lakeland','South Ribble',
+    'West Lancashire','Wyre'
+  ],
+  'North East': [
+    'County Durham','Darlington','Hartlepool','Middlesbrough',
+    'Northumberland','Redcar & Cleveland','Stockton-on-Tees'
+  ],
+  'Yorkshire & Humber': [
+    'Craven','East Riding of Yorkshire','Hambleton','Harrogate',
+    'Kingston upon Hull','Richmondshire','Ryedale','Scarborough',
+    'Selby','York'
+  ],
+  'West Midlands (other)': [
+    'Bromsgrove','Cannock Chase','Herefordshire','Lichfield',
+    'Newcastle-under-Lyme','North Warwickshire','Nuneaton & Bedworth',
+    'Redditch','Rugby','Shropshire','Stafford','Staffordshire Moorlands',
+    'Stoke-on-Trent','Stratford-on-Avon','Tamworth','Telford & Wrekin',
+    'Warwick','Worcestershire — Malvern Hills','Worcestershire — Wychavon'
+  ],
+  'Scotland': ['🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland (Holyrood election, 7 May)'],
+  'Wales': ['🏴󠁧󠁢󠁷󠁬󠁳󠁿 Wales (Senedd election, 7 May)'],
+  'Other': ['My area isn\'t listed — I\'m voting elsewhere']
+};
+
+// ═══════════════════════════════════════════════════════════
+// PARTY DATA
+// ═══════════════════════════════════════════════════════════
+const PARTIES=['Labour','Conservative','LibDem','Reform','Green'];
+const PCOL={Labour:'#E4003B',Conservative:'#0087DC',LibDem:'#FAA61A',Reform:'#12B6CF',Green:'#00A550'};
+const PSHORT={Labour:'Labour',Conservative:'Conservative',LibDem:'Lib Dems',Reform:'Reform UK',Green:'Green Party'};
+const PDESC={
+  Labour:"Focuses on maintaining services and affordable housing. Supports net zero. Has faced voter anger over council tax rises and national-level controversies under Starmer.",
+  Conservative:"Emphasises fiscal discipline and lower tax. Strong on law and order and local business. Has largely abandoned climate commitments, competing with Reform on the right.",
+  LibDem:"Champions local NHS, social care and clean waterways. Strong on climate and community planning. Performing strongly in suburban and rural areas.",
+  Reform:"Promises to slash council tax and cut 'woke' spending. Strong anti-immigration stance. Won several councils in 2025 but found governance harder than expected once in power.",
+  Green:"Rising rapidly under new leader Zack Polanski. Pushing for council housing, rent controls and urgent climate action. Strongest in inner-city areas where Labour is losing younger voters."
+};
+
+const HYGIENE=[
+  {id:'h1',q:'a party <strong>that raises council tax</strong> to fund and maintain local services — Labour, Lib Dems and Greens all accept rises; Conservatives and Reform promise freezes or cuts',penalties:{Labour:55,LibDem:50,Green:55,Conservative:0,Reform:0}},
+  {id:'h2',q:'a party <strong>that rolls back climate and net zero commitments</strong> — Reform UK has removed climate emergency declarations from councils it controls; Conservatives dropped net zero by 2050',penalties:{Labour:0,LibDem:0,Green:0,Conservative:35,Reform:55}},
+  {id:'h3',q:'a party <strong>that significantly cuts local services</strong> — libraries, parks, adult social care — to reduce spending',penalties:{Labour:0,LibDem:0,Green:0,Conservative:35,Reform:55}},
+  {id:'h4',q:'a party <strong>that enforces strict immigration limits</strong> and removes council diversity, equality and inclusion programmes',penalties:{Labour:10,LibDem:0,Green:0,Conservative:30,Reform:55}},
+  {id:'h5',q:'a party <strong>that fast-tracks housing development</strong>, relaxing planning protections on greenbelt and open land',penalties:{Labour:20,LibDem:15,Green:5,Conservative:15,Reform:30}}
+];
+
+const ISSUES=[
+  {id:'i1',icon:'💷',name:'Council Tax & Finance',desc:'How councils are funded and what you pay'},
+  {id:'i2',icon:'🏠',name:'Housing',desc:'Building homes, planning, rents and tenants'},
+  {id:'i3',icon:'🌿',name:'Environment & Climate',desc:'Net zero, green spaces, air and water quality'},
+  {id:'i4',icon:'🏥',name:'Public Services',desc:'Libraries, social care, parks, waste collection'},
+  {id:'i5',icon:'🤝',name:'Community & Migration',desc:'Local identity, diversity and newcomers'},
+  {id:'i6',icon:'🚌',name:'Transport & Streets',desc:'Roads, cycling, public transport, potholes'}
+];
+
+const PREFS={
+  i1:{q:"What's your preferred approach to council funding?",opts:[
+    {t:'Raise council tax to properly fund and improve local services',s:{Labour:3,LibDem:2,Green:3,Conservative:-2,Reform:-3}},
+    {t:'Keep council tax frozen by finding internal efficiencies',s:{Labour:0,LibDem:0,Green:-1,Conservative:3,Reform:1}},
+    {t:'Cut council tax significantly, even if some services reduce',s:{Labour:-3,LibDem:-2,Green:-3,Conservative:1,Reform:3}},
+    {t:'Reform the whole system so it reflects current property values fairly',s:{Labour:1,LibDem:3,Green:2,Conservative:-1,Reform:-2}}
+  ]},
+  i2:{q:"What should your council prioritise on housing?",opts:[
+    {t:'Build more council and social housing; introduce rent controls',s:{Labour:2,LibDem:2,Green:3,Conservative:-1,Reform:-1}},
+    {t:'Cut planning red tape so more homes of all types are built faster',s:{Labour:1,LibDem:0,Green:-1,Conservative:2,Reform:3}},
+    {t:'Protect local character — limit development to existing footprints',s:{Labour:-1,LibDem:1,Green:0,Conservative:2,Reform:-2}},
+    {t:'Prioritise affordable homes and first-time buyers over investors',s:{Labour:2,LibDem:3,Green:2,Conservative:0,Reform:0}}
+  ]},
+  i3:{q:"What should your council do on climate and the environment?",opts:[
+    {t:'Declare a climate emergency and take urgent action across all areas',s:{Labour:1,LibDem:2,Green:3,Conservative:-2,Reform:-3}},
+    {t:'Take balanced action on climate without harming local businesses',s:{Labour:3,LibDem:2,Green:1,Conservative:1,Reform:-1}},
+    {t:'Focus on local issues only — sewage, air quality, recycling',s:{Labour:1,LibDem:3,Green:2,Conservative:1,Reform:1}},
+    {t:'Remove net zero mandates and focus on economic growth instead',s:{Labour:-2,LibDem:-2,Green:-3,Conservative:2,Reform:3}}
+  ]},
+  i4:{q:"What's your priority for local public services?",opts:[
+    {t:'Protect and invest in all services — libraries, parks, adult care',s:{Labour:2,LibDem:3,Green:3,Conservative:-1,Reform:-2}},
+    {t:'Ring-fence social care and NHS above all other spending',s:{Labour:2,LibDem:3,Green:2,Conservative:1,Reform:0}},
+    {t:'Run services more efficiently, cut management and bureaucracy',s:{Labour:0,LibDem:0,Green:-1,Conservative:3,Reform:3}},
+    {t:'Contract out services to the private sector where it saves money',s:{Labour:-2,LibDem:-1,Green:-3,Conservative:2,Reform:3}}
+  ]},
+  i5:{q:"How should your council approach community and migration?",opts:[
+    {t:'Welcoming and diverse — actively support newcomers and refugees',s:{Labour:2,LibDem:2,Green:3,Conservative:-1,Reform:-3}},
+    {t:'Managed approach — controlled arrivals with a focus on integration',s:{Labour:1,LibDem:1,Green:0,Conservative:3,Reform:1}},
+    {t:'Strict limits — prioritise existing residents\' needs above all',s:{Labour:-2,LibDem:-2,Green:-3,Conservative:2,Reform:3}},
+    {t:'Focus on community cohesion regardless of where people come from',s:{Labour:1,LibDem:3,Green:2,Conservative:2,Reform:0}}
+  ]},
+  i6:{q:"What should your council do about transport and streets?",opts:[
+    {t:'Invest in public transport, cycling lanes and pedestrian routes',s:{Labour:2,LibDem:3,Green:3,Conservative:0,Reform:-2}},
+    {t:'Fix the roads and support car users — potholes are the priority',s:{Labour:1,LibDem:1,Green:-1,Conservative:3,Reform:3}},
+    {t:'Balanced investment in both roads and public transport',s:{Labour:2,LibDem:2,Green:1,Conservative:2,Reform:1}},
+    {t:'Pedestrianise town centres, reduce car access, prioritise walking',s:{Labour:1,LibDem:2,Green:3,Conservative:-1,Reform:-3}}
+  ]}
+};
+
+const EXPANDED={
+  i1:[
+    {q:"Should councils use financial reserves to avoid raising council tax?",opts:[
+      {t:'Yes — protect residents from rises by drawing on reserves first',s:{Labour:0,LibDem:1,Green:-1,Conservative:2,Reform:2}},
+      {t:'No — reserves are for emergencies; fund services through tax',s:{Labour:2,LibDem:1,Green:2,Conservative:-1,Reform:-2}},
+      {t:'Only as a short-term bridge while finding long-term savings',s:{Labour:1,LibDem:2,Green:0,Conservative:2,Reform:1}}
+    ]},
+    {q:"Should councils be permitted to borrow to invest in local infrastructure?",opts:[
+      {t:'Yes — responsible borrowing pays off long-term',s:{Labour:2,LibDem:2,Green:2,Conservative:0,Reform:-2}},
+      {t:'No — councils should live strictly within their means',s:{Labour:-1,LibDem:-1,Green:-1,Conservative:2,Reform:3}},
+      {t:'Only for revenue-generating projects that fully repay the borrowing',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:0}}
+    ]},
+    {q:"Should senior council chief executive pay be publicly capped?",opts:[
+      {t:'Yes — no council CEO should earn more than the Prime Minister',s:{Labour:1,LibDem:1,Green:2,Conservative:0,Reform:3}},
+      {t:'Pay should reflect market rates to attract the right leaders',s:{Labour:0,LibDem:1,Green:-1,Conservative:2,Reform:-1}},
+      {t:'Publish all pay above £100k but don\'t cap it',s:{Labour:2,LibDem:2,Green:1,Conservative:1,Reform:1}}
+    ]}
+  ],
+  i2:[
+    {q:"Should the Right to Buy scheme be scrapped?",opts:[
+      {t:'Yes — it depletes social housing faster than it can be replaced',s:{Labour:1,LibDem:1,Green:3,Conservative:-2,Reform:-2}},
+      {t:'No — it\'s a vital path to homeownership for working people',s:{Labour:-1,LibDem:-1,Green:-2,Conservative:3,Reform:2}},
+      {t:'Reform it — suspend in high-demand areas, keep it elsewhere',s:{Labour:2,LibDem:2,Green:1,Conservative:0,Reform:-1}}
+    ]},
+    {q:"Should councils have powers to compulsorily purchase long-term empty homes?",opts:[
+      {t:'Yes — empty homes are a scandal when families need housing',s:{Labour:2,LibDem:2,Green:3,Conservative:0,Reform:-1}},
+      {t:'No — private property rights must be protected absolutely',s:{Labour:-1,LibDem:-1,Green:-2,Conservative:2,Reform:3}},
+      {t:'Only after a long vacancy period, with tax incentives tried first',s:{Labour:1,LibDem:2,Green:1,Conservative:2,Reform:1}}
+    ]},
+    {q:"Should the leasehold system be abolished in favour of commonhold ownership?",opts:[
+      {t:'Yes — leasehold traps millions in unfair service charge arrangements',s:{Labour:1,LibDem:2,Green:3,Conservative:0,Reform:0}},
+      {t:'Reform service charges and ground rents but keep leasehold',s:{Labour:2,LibDem:2,Green:1,Conservative:2,Reform:1}},
+      {t:'This is a national issue — local councils shouldn\'t be involved',s:{Labour:0,LibDem:0,Green:-1,Conservative:1,Reform:2}}
+    ]}
+  ],
+  i3:[
+    {q:"Should councils invest in solar panels and renewable energy on all public buildings?",opts:[
+      {t:'Yes — it reduces bills and emissions at the same time',s:{Labour:2,LibDem:2,Green:3,Conservative:0,Reform:-1}},
+      {t:'Only where there\'s a clear financial payback within a reasonable period',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:1}},
+      {t:'No — councils shouldn\'t be spending public money on this',s:{Labour:-2,LibDem:-1,Green:-3,Conservative:1,Reform:3}}
+    ]},
+    {q:"Should 20mph speed limits be introduced on all residential streets?",opts:[
+      {t:'Yes — safer streets with fewer accidents and casualties',s:{Labour:1,LibDem:2,Green:3,Conservative:-1,Reform:-2}},
+      {t:'Only near schools and in high pedestrian zones',s:{Labour:2,LibDem:2,Green:1,Conservative:2,Reform:0}},
+      {t:'No — it\'s paternalistic and frustrates drivers unnecessarily',s:{Labour:-1,LibDem:-1,Green:-3,Conservative:1,Reform:3}}
+    ]},
+    {q:"Should councils fund local nature recovery — rewilding parks, planting trees, restoring waterways?",opts:[
+      {t:'Yes — biodiversity and green spaces are vital public assets',s:{Labour:1,LibDem:2,Green:3,Conservative:0,Reform:-1}},
+      {t:'Within existing parks budgets, not at the expense of core services',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:1}},
+      {t:'No — this is low priority compared to roads, care and housing',s:{Labour:-1,LibDem:-1,Green:-3,Conservative:1,Reform:2}}
+    ]}
+  ],
+  i4:[
+    {q:"Should councils run their own bus services where private operators have withdrawn?",opts:[
+      {t:'Yes — public transport is too important to leave to the market',s:{Labour:2,LibDem:2,Green:3,Conservative:-1,Reform:-2}},
+      {t:'Use subsidies to keep private operators running on marginal routes',s:{Labour:1,LibDem:1,Green:0,Conservative:2,Reform:1}},
+      {t:'No — if a route isn\'t commercially viable, it shouldn\'t run',s:{Labour:-2,LibDem:-1,Green:-3,Conservative:1,Reform:3}}
+    ]},
+    {q:"Should free school meals be extended to all primary school children, funded by councils?",opts:[
+      {t:'Yes — no child should go hungry regardless of family income',s:{Labour:2,LibDem:2,Green:3,Conservative:0,Reform:-1}},
+      {t:'Only for families in proven financial hardship — means-tested',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:2}},
+      {t:'No — this is a national government responsibility, not councils',s:{Labour:0,LibDem:0,Green:-1,Conservative:1,Reform:2}}
+    ]},
+    {q:"Should youth centres and libraries be protected from cuts, even if it means council tax rises?",opts:[
+      {t:'Yes — they hold communities together and can\'t be easily replaced',s:{Labour:2,LibDem:3,Green:3,Conservative:-1,Reform:-2}},
+      {t:'Protect the most-used ones, but some closures may be unavoidable',s:{Labour:1,LibDem:1,Green:0,Conservative:2,Reform:1}},
+      {t:'Close them if the usage data doesn\'t justify the cost',s:{Labour:-2,LibDem:-1,Green:-2,Conservative:1,Reform:3}}
+    ]}
+  ],
+  i5:[
+    {q:"Should councils actively fund and support refugee resettlement programmes?",opts:[
+      {t:'Yes — it\'s a moral obligation and councils should lead',s:{Labour:2,LibDem:2,Green:3,Conservative:-1,Reform:-3}},
+      {t:'Only if central government fully funds all associated local costs',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:0}},
+      {t:'No — local services are already overstretched',s:{Labour:-1,LibDem:-1,Green:-2,Conservative:1,Reform:3}}
+    ]},
+    {q:"Should councils fund LGBTQ+ community events and dedicated support services?",opts:[
+      {t:'Yes — councils should actively support all parts of the community',s:{Labour:2,LibDem:2,Green:3,Conservative:0,Reform:-3}},
+      {t:'Only through equal funding available to any community group',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:0}},
+      {t:'No — councils shouldn\'t fund identity-based groups with public money',s:{Labour:-2,LibDem:-2,Green:-3,Conservative:0,Reform:3}}
+    ]},
+    {q:"Should council communications be routinely translated into multiple languages?",opts:[
+      {t:'Yes — essential services must reach every resident',s:{Labour:2,LibDem:2,Green:2,Conservative:0,Reform:-3}},
+      {t:'For critical safety and legal information only',s:{Labour:1,LibDem:1,Green:1,Conservative:2,Reform:1}},
+      {t:'No — English should be the only official language of council communications',s:{Labour:-2,LibDem:-2,Green:-2,Conservative:1,Reform:3}}
+    ]}
+  ],
+  i6:[
+    {q:"Should councils introduce Clean Air Zones, charging older polluting vehicles to enter town centres?",opts:[
+      {t:'Yes — air pollution is a public health crisis requiring direct action',s:{Labour:1,LibDem:2,Green:3,Conservative:-1,Reform:-3}},
+      {t:'Only with robust exemptions for low-income drivers and key workers',s:{Labour:2,LibDem:2,Green:1,Conservative:1,Reform:0}},
+      {t:'No — it\'s a stealth tax on working people who depend on their cars',s:{Labour:-1,LibDem:-1,Green:-3,Conservative:1,Reform:3}}
+    ]},
+    {q:"Should councils support e-scooter and e-bike hire schemes in town centres?",opts:[
+      {t:'Yes — more transport options reduce car use and congestion',s:{Labour:2,LibDem:2,Green:3,Conservative:0,Reform:-1}},
+      {t:'Only if entirely privately funded with no council tax subsidy',s:{Labour:0,LibDem:1,Green:1,Conservative:2,Reform:2}},
+      {t:'No — they create pavement hazards and are poorly regulated',s:{Labour:-1,LibDem:0,Green:-1,Conservative:1,Reform:1}}
+    ]},
+    {q:"Should councils reduce town centre car parking to encourage walking and cycling?",opts:[
+      {t:'Yes — fewer cars means cleaner air and more vibrant high streets',s:{Labour:1,LibDem:2,Green:3,Conservative:-2,Reform:-3}},
+      {t:'No — removing parking kills footfall and damages local businesses',s:{Labour:-1,LibDem:-1,Green:-3,Conservative:2,Reform:3}},
+      {t:'Only where genuine alternative transport already exists',s:{Labour:2,LibDem:2,Green:1,Conservative:1,Reform:0}}
+    ]}
+  ]
+};
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let selectedTown='', selectedRegion='';
+let hygieneAnswers={}, rankings={}, nextRank=1;
+let prefAnswers={}, expandedOpen={}, expandedAnswers={};
+let finalScores={};
+
+// ═══════════════════════════════════════════════════════════
+// PROGRESS
+// ═══════════════════════════════════════════════════════════
+function setProgress(step){
+  document.getElementById('progress-wrap').style.display=step===0?'none':'block';
+  const pcts=[0,20,45,70,90,100];
+  document.getElementById('prog-fill').style.width=(pcts[step]||0)+'%';
+  const labels=['','Step 1 of 4: Your area','Step 2 of 4: Dealbreakers','Step 3 of 4: Priorities','Step 4 of 4: Preferences','Your result'];
+  document.getElementById('prog-label').textContent=labels[step]||'';
+  for(let i=1;i<=4;i++){
+    document.getElementById('dot-'+i).className='step-dot'+(i<step?' done':i===step?' active':'');
+  }
+}
+
+const SCREENS=['s-landing','s-town','s-hygiene','s-priorities','s-prefs','s-result'];
+function goToStep(n){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(SCREENS[n]).classList.add('active');
+  setProgress(n); window.scrollTo(0,0);
+  if(n===1) renderTowns('');
+  if(n===2) renderHygiene();
+  if(n===3) renderPriorities();
+  if(n===4) renderPrefs();
+}
+
+// ═══════════════════════════════════════════════════════════
+// TOWN SELECTOR
+// ═══════════════════════════════════════════════════════════
+function renderTowns(filter){
+  const list=document.getElementById('town-list');
+  const q=filter.trim().toLowerCase();
+  let html='';
+  for(const [region,towns] of Object.entries(AREAS)){
+    const filtered=towns.filter(t=>!q||t.toLowerCase().includes(q)||region.toLowerCase().includes(q));
+    if(!filtered.length) continue;
+    html+=`<div class="town-group"><div class="town-group-header">${region}</div>`;
+    filtered.forEach(t=>{
+      const sel=t===selectedTown;
+      html+=`<div class="town-item ${sel?'selected':''}" onclick="selectTown('${t.replace(/'/g,"\\'")}','${region.replace(/'/g,"\\'")}')">
+        ${t}<span class="tick">✓</span></div>`;
+    });
+    html+='</div>';
+  }
+  list.innerHTML=html||'<div style="padding:20px;color:var(--muted);text-align:center;font-size:.85rem">No areas found — try a different search</div>';
+}
+function filterTowns(v){renderTowns(v);}
+function selectTown(town,region){
+  selectedTown=town; selectedRegion=region;
+  document.getElementById('selected-name').textContent=town;
+  document.getElementById('selected-region').textContent=region;
+  document.getElementById('selected-display').classList.add('visible');
+  document.getElementById('town-search').value='';
+  renderTowns('');
+  document.getElementById('town-next').disabled=false;
+}
+function clearTown(){
+  selectedTown=''; selectedRegion='';
+  document.getElementById('selected-display').classList.remove('visible');
+  document.getElementById('town-next').disabled=true;
+  renderTowns('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// HYGIENE
+// ═══════════════════════════════════════════════════════════
+function renderHygiene(){
+  document.getElementById('hygiene-list').innerHTML=HYGIENE.map(h=>{
+    const cur=hygieneAnswers[h.id];
+    return`<div class="hygiene-card">
+      <div class="hygiene-q">Would it be a dealbreaker if your council was controlled by ${h.q}?</div>
+      <div class="hygiene-opts">
+        <button class="hygiene-opt ${cur==='dealbreaker'?'sel-deal':''}" onclick="setHygiene('${h.id}','dealbreaker')">🚫 Dealbreaker</button>
+        <button class="hygiene-opt ${cur==='neutral'?'sel-neut':''}" onclick="setHygiene('${h.id}','neutral')">🤷 Doesn't matter</button>
+        <button class="hygiene-opt ${cur==='fine'?'sel-fine':''}" onclick="setHygiene('${h.id}','fine')">✅ Fine with it</button>
+      </div></div>`;
+  }).join('');
+  document.getElementById('hygiene-next').disabled=Object.keys(hygieneAnswers).length<HYGIENE.length;
+}
+function setHygiene(id,val){hygieneAnswers[id]=val;renderHygiene();}
+
+// ═══════════════════════════════════════════════════════════
+// PRIORITIES
+// ═══════════════════════════════════════════════════════════
+function renderPriorities(){
+  document.getElementById('priority-grid').innerHTML=ISSUES.map(issue=>{
+    const rank=rankings[issue.id];
+    return`<div class="priority-card ${rank?'ranked':''}" onclick="toggleRank('${issue.id}')">
+      <span class="priority-icon">${issue.icon}</span>
+      <div class="priority-name">${issue.name}</div>
+      <div class="priority-desc">${issue.desc}</div>
+      ${rank?`<div class="rank-badge">${rank}</div>`:''}
+    </div>`;
+  }).join('');
+  const count=Object.keys(rankings).length;
+  document.getElementById('ranked-count').textContent=count;
+  document.getElementById('priority-next').disabled=count<6;
+}
+function toggleRank(id){
+  if(rankings[id]!==undefined){
+    const r=rankings[id]; delete rankings[id];
+    for(let k in rankings) if(rankings[k]>r) rankings[k]--;
+    nextRank=Object.keys(rankings).length+1;
+  } else rankings[id]=nextRank++;
+  renderPriorities();
+}
+
+// ═══════════════════════════════════════════════════════════
+// PREFERENCES
+// ═══════════════════════════════════════════════════════════
+function renderPrefs(){
+  const sorted=[...ISSUES].sort((a,b)=>(rankings[a.id]||99)-(rankings[b.id]||99));
+  const rankWords=['Most important','2nd priority','3rd priority','4th priority','5th priority','Least important'];
+  document.getElementById('prefs-list').innerHTML=sorted.map((issue,idx)=>{
+    const pref=PREFS[issue.id], cur=prefAnswers[issue.id];
+    const exps=EXPANDED[issue.id], isOpen=expandedOpen[issue.id]||false;
+    let expCount=0;
+    exps.forEach((_,qi)=>{if(expandedAnswers[issue.id+'_q'+qi]!==undefined)expCount++;});
+    const expandedHtml=exps.map((eq,qi)=>{
+      const ecur=expandedAnswers[issue.id+'_q'+qi];
+      return`<div class="exp-q-wrap">
+        <div class="exp-q-num">Question ${qi+1} of 3</div>
+        <div class="exp-q">${eq.q}</div>
+        <div class="exp-opts">${eq.opts.map((o,oi)=>`
+          <button class="exp-opt ${ecur===oi?'selected':''}" onclick="setExpanded('${issue.id}',${qi},${oi})">${o.t}</button>
+        `).join('')}</div>
+      </div>`;
+    }).join('');
+    return`<div class="pref-section">
+      <div class="pref-rank-tag">${rankWords[idx]||''}</div>
+      <div class="pref-issue">${issue.icon} ${issue.name}</div>
+      <div class="pref-q">${pref.q}</div>
+      <div class="pref-opts">${pref.opts.map((o,i)=>`
+        <button class="pref-opt ${cur===i?'selected':''}" onclick="setPref('${issue.id}',${i})">${o.t}</button>
+      `).join('')}</div>
+      <button class="expand-toggle ${isOpen?'open':''}" onclick="toggleExpand('${issue.id}')">
+        <span class="exp-arrow">▶</span>
+        I want more detail on this
+        ${expCount>0
+          ?`<span class="exp-count">${expCount}/3 answered</span>`
+          :'<span style="margin-left:auto;font-size:.68rem;opacity:.45">optional — from real local manifestos</span>'}
+      </button>
+      <div class="expanded-block ${isOpen?'visible':''}" id="exp-${issue.id}">
+        <div class="exp-block-label">Detailed manifesto positions</div>
+        <div class="exp-note">From real 2026 local party manifestos. Answer any or all — weighted at 40% alongside your main answer above.</div>
+        ${expandedHtml}
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('prefs-next').disabled=Object.keys(prefAnswers).length<ISSUES.length;
+}
+function setPref(id,i){prefAnswers[id]=i;renderPrefs();}
+function setExpanded(id,qi,oi){expandedAnswers[id+'_q'+qi]=oi;renderPrefs();}
+function toggleExpand(id){expandedOpen[id]=!expandedOpen[id];renderPrefs();}
+
+// ═══════════════════════════════════════════════════════════
+// SCORING & RESULT
+// ═══════════════════════════════════════════════════════════
+function calcAndShow(){
+  const scores={};
+  PARTIES.forEach(p=>scores[p]=0);
+
+  HYGIENE.forEach(h=>{
+    if(hygieneAnswers[h.id]==='dealbreaker')
+      PARTIES.forEach(p=>scores[p]-=(h.penalties[p]||0));
+  });
+
+  ISSUES.forEach(issue=>{
+    const rank=rankings[issue.id]||3, weight=1/Math.sqrt(rank);
+    const oi=prefAnswers[issue.id];
+    if(oi===undefined) return;
+    PARTIES.forEach(p=>scores[p]+=(PREFS[issue.id].opts[oi].s[p]||0)*weight*12);
+  });
+
+  let anyExpanded=false;
+  ISSUES.forEach(issue=>{
+    const rank=rankings[issue.id]||3, weight=1/Math.sqrt(rank);
+    EXPANDED[issue.id].forEach((eq,qi)=>{
+      const oi=expandedAnswers[issue.id+'_q'+qi];
+      if(oi===undefined) return;
+      anyExpanded=true;
+      PARTIES.forEach(p=>scores[p]+=(eq.opts[oi].s[p]||0)*weight*12*0.4);
+    });
+  });
+
+  document.getElementById('detail-used-note').style.display=anyExpanded?'block':'none';
+
+  const min=Math.min(...Object.values(scores));
+  const shifted={};
+  PARTIES.forEach(p=>shifted[p]=scores[p]-min);
+  const max=Math.max(...Object.values(shifted));
+  const norm={};
+  PARTIES.forEach(p=>norm[p]=max>0?Math.round((shifted[p]/max)*100):0);
+  finalScores=norm;
+
+  const sorted=[...PARTIES].sort((a,b)=>norm[b]-norm[a]);
+  const winner=sorted[0];
+
+  document.getElementById('no-match-msg').style.display=scores[winner]<-5?'block':'none';
+
+  const wc=document.getElementById('winner-card');
+  wc.style.background=`linear-gradient(135deg,${PCOL[winner]}22,${PCOL[winner]}08)`;
+  wc.style.border=`1px solid ${PCOL[winner]}50`;
+  document.getElementById('winner-name').textContent=PSHORT[winner];
+  document.getElementById('winner-name').style.color=PCOL[winner];
+  document.getElementById('winner-desc').textContent=PDESC[winner];
+
+  document.getElementById('score-bars').innerHTML=sorted.map((p,i)=>`
+    <div class="score-row">
+      <div class="score-party">${i===0?'🏆 ':''}${PSHORT[p]}</div>
+      <div class="score-track"><div class="score-bar" style="width:${norm[p]}%;background:${PCOL[p]};opacity:${i===0?1:0.6}"></div></div>
+      <div class="score-pct">${norm[p]}%</div>
+    </div>`).join('');
+
+  document.getElementById('party-details').innerHTML=sorted.map(p=>`
+    <div class="party-detail">
+      <div class="party-dot" style="background:${PCOL[p]}"></div>
+      <div><div class="party-detail-name" style="color:${PCOL[p]}">${PSHORT[p]}</div>
+      <div class="party-detail-desc">${PDESC[p]}</div></div>
+    </div>`).join('');
+
+  sendAnalytics(winner, norm, anyExpanded);
+  goToStep(5);
+}
+
+// ═══════════════════════════════════════════════════════════
+// ANALYTICS — posts to Google Sheets via Apps Script
+// ═══════════════════════════════════════════════════════════
+function sendAnalytics(winner, scores, expandedUsed){
+  if(!CONFIG.dataEndpoint) return;
+  const dealbreakers=Object.entries(hygieneAnswers)
+    .filter(([,v])=>v==='dealbreaker').map(([k])=>k).join('|');
+  const priorityOrder=[...ISSUES].sort((a,b)=>(rankings[a.id]||99)-(rankings[b.id]||99))
+    .map(i=>i.name).join(' > ');
+  const payload={
+    timestamp: new Date().toISOString(),
+    region: selectedRegion,
+    town: selectedTown,
+    dealbreakers: dealbreakers||'none',
+    priorities: priorityOrder,
+    winner: PSHORT[winner],
+    scores:{
+      Labour:scores.Labour, Conservative:scores.Conservative,
+      LibDem:scores.LibDem, Reform:scores.Reform, Green:scores.Green
+    },
+    expandedUsed: expandedUsed?'yes':'no'
+  };
+  fetch(CONFIG.dataEndpoint,{
+    method:'POST',
+    mode:'no-cors',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  }).catch(()=>{}); // silent fail — never break the user experience
+}
+
+// ═══════════════════════════════════════════════════════════
+// SHARE BUTTONS
+// ═══════════════════════════════════════════════════════════
+function shareFB(){
+  const url=`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(CONFIG.siteUrl)}`;
+  window.open(url,'_blank','width=600,height=400');
+}
+function shareWA(){
+  const msg=encodeURIComponent(CONFIG.shareText+' '+CONFIG.siteUrl);
+  window.open('https://wa.me/?text='+msg,'_blank');
+}
+function copyLink(){
+  navigator.clipboard.writeText(CONFIG.siteUrl).then(()=>{
+    const btn=document.querySelector('.share-copy');
+    btn.textContent='✓ Copied!';
+    setTimeout(()=>btn.textContent='Copy link',2000);
+  });
+}
+
+function restart(){
+  selectedTown=''; selectedRegion='';
+  hygieneAnswers={}; rankings={}; nextRank=1;
+  prefAnswers={}; expandedOpen={}; expandedAnswers={};
+  finalScores={};
+  goToStep(0);
+}
+
+goToStep(0);
+</script>
+</body>
+</html>
